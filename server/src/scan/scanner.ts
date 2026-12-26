@@ -181,15 +181,37 @@ export async function scan(
   );
   const changed = db.prepare('UPDATE files SET size = ?, mtime = ?, probed = 0 WHERE id = ?');
   const namesOf = db
-    .prepare("SELECT names FROM titles WHERE id = ? AND state IN ('pending', 'unsure', 'none')")
+    .prepare(
+      // Nothing was found, and the user left it at the name of its file: no choice to keep, once
+      // that name is read better.
+      `SELECT names FROM titles WHERE id = ? AND (state IN ('pending', 'unsure', 'none')
+         OR (state = 'fixed' AND source IS NULL AND title = json_extract(names, '$[0]')))`,
+    )
     .pluck();
   const setNames = db.prepare("UPDATE titles SET names = ?, state = 'pending' WHERE id = ?");
+  const chosen = db
+    .prepare(
+      `SELECT t.id FROM files f JOIN titles t ON t.id = f.title_id
+       WHERE f.path = ? AND t.state = 'fixed' AND t.series = ?`,
+    )
+    .pluck();
+  /** The title that the user chose for these, or for some of them, when their names were read differently. */
+  const chosenFor = (files: VideoFile[], series: boolean): number | undefined => {
+    const ids = new Set(
+      files.flatMap((f) => (chosen.get(f.path, series ? 1 : 0) as number | undefined) ?? []),
+    );
+    return ids.size === 1 ? [...ids][0] : undefined;
+  };
   const touched = new Set<number>();
 
   db.transaction(() => {
     const seen = new Set<string>();
     for (const g of groups) {
       let title = alias.get(g.key) as number | undefined;
+      if (title === undefined) {
+        title = chosenFor(g.files, g.series);
+        if (title !== undefined) addAlias.run(g.key, title);
+      }
       if (title === undefined) {
         const added = addTitle.run({
           kind: g.kind,

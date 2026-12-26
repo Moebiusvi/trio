@@ -8,7 +8,7 @@ import { linkedId, type MyAnimeList } from './myanimelist.js';
 import type { MyDramaList } from './mydramalist.js';
 import type { Tmdb } from './tmdb.js';
 import type { TvMaze } from './tvmaze.js';
-import { type Details, type Hit, type Person, type Source, SourceError } from './types.js';
+import { type Details, type Hit, type Person, type Source, SourceError, yearOf } from './types.js';
 import type { Wikidata } from './wikidata.js';
 
 export interface Wanted {
@@ -22,6 +22,8 @@ export interface Wanted {
   seasons: number[];
   /** The highest episode number of the first season; null when the files have none. */
   lastEpisode: number | null;
+  /** The highest episode number of every season in the files: [season, episode]. */
+  lasts?: [number, number][];
   /** What is spoken in the files, as they say it ("jpn"); null when they don't. */
   spoken?: string | null;
   /** How long an episode in the files is; null when that isn't known. */
@@ -233,6 +235,10 @@ async function signposts(s: Sources, w: Wanted): Promise<Details | null> {
       const source = s[p.source];
       const found = await source.details(p.id, w.series, w.seasons);
       if (found && wrongAnime(w, found)) continue;
+      // "Skygrid 23 Part III" is also a name of all parts together, which leads to the first.
+      const part = /\bpart [iv]+$/i.exec(name)?.[0];
+      const titles = [found?.title, found?.original].map((t) => normTitle(t ?? ''));
+      if (part && !titles.some((t) => t.includes(normTitle(part)))) continue;
       if (!found || (w.year && found.year && Math.abs(w.year - found.year) > 1)) continue;
       return { ...found, alts: [...found.alts, ...p.names, name] };
     }
@@ -352,7 +358,65 @@ async function withEpisodes(s: Sources, w: Wanted, a: Details): Promise<Details>
   return a;
 }
 
+/**
+ * "Zéphyra Storm Harbor - S09E01": the season has a name of its own, and the show has only the
+ * start of it. So few words are little to go by: the season must be there, in the right years and
+ * with as many episodes.
+ */
+async function seasonOfShow(s: Sources, w: Wanted): Promise<Match | null> {
+  const { year, lasts = [] } = w;
+  if (!w.series || !year || !lasts.length || lasts.some(([season]) => season < 2)) return null;
+  const words = (w.names[0] ?? '').split(/\s+/);
+  const starts = words
+    .map((_, i) =>
+      words
+        .slice(0, i)
+        .join(' ')
+        .replace(/[\s\p{P}]+$/u, ''),
+    )
+    .filter((n) => normTitle(n).length >= 4)
+    .slice(0, 5)
+    .reverse();
+
+  const fits = (d: Details): boolean => {
+    if (!d.year || year < d.year || wrongAnime(w, d)) return false;
+    const seasons = lasts.map(([season, last]) => {
+      const list = d.episodes.filter((e) => e.season === season);
+      return { last, known: Math.max(0, ...list.map((e) => e.episode)), list };
+    });
+    if (seasons.some((x) => x.last > x.known)) return false;
+    const aired = seasons.flatMap((x) => x.list.flatMap((e) => yearOf(e.air) ?? []));
+    if (!aired.length || year > Math.max(...aired) + 1) return false;
+    // The year can be that of the first of several seasons, but then the numbers must be the same.
+    return seasons.every((x) => x.last === x.known) || year >= Math.min(...aired) - 1;
+  };
+
+  const sources: Source[] = [...(s.tmdb.ready ? [s.tmdb] : []), s.tvmaze, s.cinemeta];
+  for (const name of new Set(starts)) {
+    for (const source of sources) {
+      const hits = (await source.search(name, true, null)).filter(
+        (h) => similarity(name, h.title) >= 0.97,
+      );
+      for (const hit of hits.slice(0, 3)) {
+        const d = await source.details(hit.id, true, w.seasons);
+        if (!d || !fits(d)) continue;
+        // Its other names and people are looked up by the name of the show, not of the season.
+        const show = { ...w, names: [name] };
+        const details = d.anime ? await withAniList(s, show, d) : await withMyDramaList(s, show, d);
+        return { details, unsure: false };
+      }
+    }
+  }
+  return null;
+}
+
 export async function findMatch(s: Sources, wanted: Wanted): Promise<Match | null> {
+  const found = await findByName(s, wanted);
+  if (found && !found.unsure) return found;
+  return (await seasonOfShow(s, wanted)) ?? found;
+}
+
+async function findByName(s: Sources, wanted: Wanted): Promise<Match | null> {
   const live = (w: Wanted): Wanted => ({
     ...{ ...w, kind: w.series ? 'tv' : 'movie', hints: { ...w.hints, anime: false } },
   });

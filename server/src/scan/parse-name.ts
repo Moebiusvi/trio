@@ -87,6 +87,10 @@ const TAG = new RegExp(
 const NETWORK =
   /\s(?:amzn|amazon|nf|netflix|hulu|viki|dsnp|disney\+|max|atvp|u-?next|unxt|unext|abema(?:-tv)?|fod|tver|wowow|kktv|dmm-?tv|nhkp|nhk|gbr|umbrella|jpn?|nordic|kowb|itunes|crunchyroll|cr|hbo)\s*$/i;
 
+/** "The Moss Golem - Sci-Fi 1984": what sort of film it is, behind its title. */
+const GENRE =
+  /(?<=\S)\s[-–]\s(?:(?:sci-?fi|science fiction|horror|comedy|action|adventure|thriller|drama|fantasy|romance|crime|mystery|western|animation|documentary|family|war)(?:[\s,&/-]+|$))+$/i;
+
 const norm0 = (s: string) => s.normalize('NFKC').replace(/[’`´]/g, "'");
 
 /** For comparing titles: no case, accents, punctuation or articles. Keeps Japanese and Chinese. */
@@ -169,6 +173,8 @@ const SPECIAL = /(?:^|[\s([])(?:SPs?|Specials?|OVA|OAD|ONA|Omake)\s?\d{0,2}(?=$|
 export function parseName(input: string, isFile = true): ParsedName {
   let s = norm0(input);
   if (isFile) s = s.replace(/\.[a-z][a-z0-9]{1,4}$/i, '');
+  // "Skygrid_23_Movie3_(1A2B3C4D)": the same in round brackets. "(20240101)" is a date.
+  s = s.replace(/\((?!\d{8}\))([0-9A-F]{8})\)/g, '[$1]');
   const anime = ANIME_GROUP.test(s) || /\[[0-9A-F]{8}\]\s*$/.test(s);
   // "Densha_Otoko_01[5740B853]": a checksum.
   s = s.replace(/\[[0-9A-F]{8}\]/gi, ' ').trim();
@@ -179,6 +185,8 @@ export function parseName(input: string, isFile = true): ParsedName {
   if (!/\s/.test(s.trim()) || (s.match(/\./g)?.length ?? 0) > 3) {
     s = s.replace(/\.(?=\D|\d{2,}|\d(?:\.|\s|$)|$)|(?<=\D)\.(?=\d)/g, ' ');
   }
+  // "comet-q-complete-series-bluray-rips": the hyphens of a web address, but not those of "1-12".
+  if (/^[a-z\d]+(?:-[a-z\d]+){3,}$/i.test(s)) s = s.replace(/(?<!\d)-|-(?!\d)/g, ' ');
   // "(2008) Detroit Metal City": the year goes behind the title.
   s = s.replace(/\s{2,}/g, ' ').replace(/^\s*\(((?:19|20)\d{2})\)\s*([^[(]+)/, '$2 ($1) ');
 
@@ -218,9 +226,14 @@ export function parseName(input: string, isFile = true): ParsedName {
   const week = /第\s*\d{1,3}\s*週/.exec(s);
   if (week && week.index > 0) marks.push(week.index);
   const cut = Math.min(s.length, ...marks);
-  let title = tidy(s.slice(0, cut));
+  let title = tidy(s.slice(0, cut)).replace(GENRE, '');
+  // "mira-molndotter-animerad.s01e01": words of a web address.
+  if (/^[a-z\d]+(?:-[a-z\d]+){2,}$/.test(title)) title = title.replace(/-/g, ' ');
 
   const alts: string[] = [];
+  // "The Moss Golem ReBoot": people add that to tell it from the first one.
+  const again = /^(.+?)[\s-]+(?:reboot|remake)$/i.exec(title);
+  if (again && year) alts.push(tidy(again[1] ?? ''));
   const seasonEnd = withSeason?.end;
   if (seasonEnd !== undefined && /[\u3040-\u9fff]/.test(s.slice(0, cut))) {
     const rest = s.slice(seasonEnd);
@@ -237,6 +250,12 @@ export function parseName(input: string, isFile = true): ParsedName {
   if (aka) {
     title = tidy(aka[1] ?? '');
     alts.push(tidy(aka[2] ?? ''));
+  }
+  // "Skygrid 23 Movie3": "Skygrid 23 Part III" elsewhere.
+  const part = /^(.+?)\sMovie\s?([1-5])(?=$|\s)/i.exec(title);
+  if (part?.[1]) {
+    const n = ['', 'II', 'III', 'IV', 'V'][Number(part[2]) - 1];
+    alts.push(n ? `${part[1]} Part ${n}` : part[1]);
   }
   // "Attack on Titan (Shingeki no Kyojin)"
   const paren = /^(.+?)\s*\(([^()]*\p{L}{3}[^()]*)\)$/u.exec(title);

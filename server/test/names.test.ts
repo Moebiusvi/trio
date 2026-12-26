@@ -65,6 +65,65 @@ describe('grouping', () => {
     const films = ['01.Dr.No', '02.Goldfinger', '03.Thunderball'];
     expect(group(...films.map((n) => `Films/Bond/${n}.mkv`))).toHaveLength(3);
   });
+  it('knows a show by the folder above that of the season', () => {
+    const slug = 'comet-q-complete-series-english-language-collection-bluray-rips-mkv';
+    const groups = group(
+      `Downloads/${slug}/Season 2/2-01 New Skies.mkv`,
+      `Downloads/${slug}/Season 3/3-23 The Long Way Home.mkv`,
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ series: true, names: ['comet q'], year: null });
+    expect(groups[0]?.files.map((f) => [f.season, f.episode])).toEqual([
+      [2, 1],
+      [3, 23],
+    ]);
+    // Two copies of each episode, and the folder of the show itself as the library folder.
+    const names = ['1-02 The Second Moon', '1-03 A Quiet Orbit'];
+    const copies = names.flatMap((n) => [`${n}.mkv`, `${n}.ia.mp4`]);
+    for (const dir of [slug, `Downloads/${slug}`]) {
+      const [only, ...others] = group(...copies.map((n) => `${dir}/Season 1/${n}`));
+      expect(others).toEqual([]);
+      expect(only).toMatchObject({ series: true, names: ['comet q'] });
+      expect(only?.files.map((f) => f.episode)).toEqual([2, 2, 3, 3]);
+    }
+    expect(group('TV/Season 1/1-02 Ransom.mkv')[0]?.names).not.toContain('TV');
+    const [show] = group('TV/Columbo Complete Collection/Season 1/1-02 Ransom.mkv');
+    expect(show?.names).toEqual(['Columbo']);
+    // A collection without seasons is still a shelf.
+    expect(
+      group('Films/Bond Collection/Dr No.mkv', 'Films/Bond Collection/Skyfall.mkv'),
+    ).toHaveLength(2);
+  });
+  it('reads past a checksum in round brackets, and the hyphens of a web address', () => {
+    expect(parseName('[Some-Group]_Skygrid_23_Movie3_(1A2B3C4D).mkv')).toMatchObject({
+      title: 'Skygrid 23 Movie3',
+      altTitles: ['Skygrid 23 Part III'],
+      anime: true,
+    });
+    const slug = 'mira-molndotter-animerad.s01e01.1-first-day-a1b2c.mp4';
+    expect(parseName(slug)).toMatchObject({
+      ...{ title: 'mira molndotter animerad', season: 1, episode: 1 },
+    });
+  });
+  it('reads films by their title, not their place in a list or their genre', () => {
+    const dir =
+      'Downloads/The Moss Golem Complete 5 Movie Collection - Sci-Fi 1984 2023 Eng Rus Multi Subs 1080p [H264-mp4]/The Moss Golem Complete 5 Movie Collection 1080p';
+    const end = 'Eng Rus Multi Subs 1080p [H264-mp4].mp4';
+    const films = group(
+      `${dir}/01 The Moss Golem - Sci-Fi 1984 ${end}`,
+      `${dir}/02 The Moss Golem Part II - Sci-Fi 1989 ${end}`,
+      `${dir}/05 The Moss Golem ReBoot - Sci-Fi 2023 ${end}`,
+    );
+    expect(films.map((g) => [g.names, g.year, g.series])).toEqual([
+      [['The Moss Golem'], 1984, false],
+      [['The Moss Golem Part II'], 1989, false],
+      [['The Moss Golem ReBoot', 'The Moss Golem'], 2023, false],
+    ]);
+    // A number that may well be the title's own stays.
+    expect(group('Films/12 Angry Men 1957.mkv')[0]?.names).toEqual(['12 Angry Men']);
+    const list = group('Films/01 Alien 1979.mkv', 'Films/12 Angry Men 1957.mkv');
+    expect(list.map((g) => g.names)).toEqual([['Alien'], ['12 Angry Men', 'Angry Men']]);
+  });
   it('reads that it is the film of a show', () => {
     const p = parseName('gokusen_2009_movie_hd[sars].mp4');
     expect(p).toMatchObject({ title: 'gokusen', year: 2009, altTitles: ['gokusen The Movie'] });

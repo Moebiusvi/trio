@@ -69,6 +69,7 @@ interface Full extends Item {
   credits?: { cast?: Credit[]; crew?: Credit[] };
   aggregate_credits?: { cast?: Credit[] };
   alternative_titles?: { titles?: { title: string }[]; results?: { title: string }[] };
+  translations?: { translations?: { data?: { title?: string; name?: string } }[] };
   [season: `season/${number}`]: SeasonJson | undefined;
 }
 
@@ -148,10 +149,14 @@ export class Tmdb implements Source {
   }
 
   async otherNames(id: string, series: boolean): Promise<string[]> {
-    const x = await this.get<{ titles?: { title: string }[]; results?: { title: string }[] }>(
-      `/${series ? 'tv' : 'movie'}/${id}/alternative_titles`,
+    const x = await this.get<Full>(`/${series ? 'tv' : 'movie'}/${id}`, {
+      append_to_response: 'alternative_titles,translations',
+    });
+    // The title in every language, empty where it is the same.
+    const translated = (x?.translations?.translations ?? []).flatMap(
+      (t) => t.data?.title || t.data?.name || [],
     );
-    return x ? otherTitles({ alternative_titles: x }) : [];
+    return x ? [...otherTitles(x), ...translated] : [];
   }
 
   async details(id: string, series: boolean, seasons: number[]): Promise<Details | null> {

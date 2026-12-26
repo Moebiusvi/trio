@@ -187,6 +187,12 @@ export class Updater {
     const lastOf = db.prepare(
       'SELECT max(name_episode) FROM files WHERE title_id = ? AND coalesce(name_season, 1) = 1',
     );
+    const lastsOf = db
+      .prepare(
+        `SELECT name_season, max(name_episode) FROM files
+         WHERE title_id = ? AND name_season > 0 AND name_episode > 0 GROUP BY 1`,
+      )
+      .raw();
     const spokenIn = db.prepare(
       `SELECT json_extract(audio, '$[0]') FROM files WHERE title_id = ? AND audio IS NOT NULL
        GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`,
@@ -218,6 +224,7 @@ export class Updater {
         hints: JSON.parse(t.hints) as Hints,
         seasons: seasonsOf.pluck().all(t.id) as number[],
         lastEpisode: lastOf.pluck().get(t.id) as number | null,
+        lasts: lastsOf.all(t.id) as [number, number][],
         spoken: spokenOf(t.id),
         drama: (relOf.all(t.id) as string[]).some(isDrama),
         minutes: minutes[Math.floor(minutes.length / 2)] ?? null,

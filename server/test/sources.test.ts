@@ -37,6 +37,18 @@ const show = (id: number, name: string, year: number, akas: string[] = [], type 
     cast: [{ person: { name: 'Actor', image: null }, character: { name: 'Hero' } }],
   },
 });
+/** Many seasons, each of them with a name of its own on the files. */
+function longShow() {
+  const s = { ...show(30, 'Zéphyra', 1997, [], 'Animation'), averageRuntime: 25 };
+  const [first] = s._embedded.episodes;
+  if (!first) throw new Error('no episode');
+  const episodes = [82, 36, 41, 52, 65, 40, 52, 52, 47].flatMap((n, i) =>
+    Array.from({ length: n }, (_, e) => ({
+      ...{ ...first, season: i + 1, number: e + 1, airdate: `${1997 + i}-05-01` },
+    })),
+  );
+  return { ...s, _embedded: { ...s._embedded, episodes } };
+}
 const SHOWS = [
   show(1, 'Galileo', 2007),
   show(2, 'Galileo', 2019),
@@ -51,6 +63,7 @@ const SHOWS = [
   show(21, 'Working Man', 2007),
   { ...show(22, 'Behind Doors', 2030), premiered: null },
   show(23, 'Behind Doors', 2014),
+  longShow(),
 ];
 const anime = (
   id: number,
@@ -114,8 +127,9 @@ const web: FetchLike = async (input, init) => {
     if (url.pathname.endsWith('/akas')) return Response.json(found?._embedded.akas ?? []);
     if (id) return found ? Response.json(found) : new Response('', { status: 404 });
     // Like the real one, the search finds other names but doesn't say so.
+    const bare = (n: string) => n.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
     const hits = SHOWS.filter((s) =>
-      [s.name, ...s._embedded.akas.map((a) => a.name)].some((n) => n.toLowerCase().includes(q)),
+      [s.name, ...s._embedded.akas.map((a) => a.name)].some((n) => bare(n).includes(bare(q))),
     );
     return Response.json(hits.map(({ _embedded, ...s }) => ({ show: s })));
   }
@@ -151,7 +165,11 @@ const web: FetchLike = async (input, init) => {
   if (url.hostname === 'www.wikidata.org') {
     const by = url.searchParams.get('srsearch');
     if (by) {
-      const search = by.endsWith('=tt408') ? [{ title: 'Q4' }] : [];
+      const search = by.endsWith('=tt408')
+        ? [{ title: 'Q4' }]
+        : by.startsWith('Staden Filmen')
+          ? [{ title: 'Q5' }]
+          : [];
       return Response.json({ query: { search } });
     }
     if (url.searchParams.get('ids') === 'Q4') {
@@ -159,6 +177,11 @@ const web: FetchLike = async (input, init) => {
       const aliases = { en: [{ value: 'Dare mo Shiranai' }] };
       const claims = { P1476: [{ mainsnak: { datavalue: { value: { text: '誰も知らない' } } } }] };
       return Response.json({ entities: { Q4: { id: 'Q4', labels, aliases, claims } } });
+    }
+    if (url.searchParams.get('ids') === 'Q5') {
+      const labels = { en: { value: 'City of God' }, sv: { value: 'Staden – Filmen: Guds stad!' } };
+      const claims = { P345: [{ mainsnak: { datavalue: { value: 'tt317' } } }] };
+      return Response.json({ entities: { Q5: { id: 'Q5', labels, claims } } });
     }
     if (q === 'osozaki no himawari') return Response.json({ search: [{ id: 'Q1', label: q }] });
     if (!url.searchParams.has('ids')) return Response.json({ search: [] });
@@ -282,6 +305,27 @@ describe('without a TMDB key', () => {
     expect(m?.details).toMatchObject({ rating: 8.4, network: 'Science SARU', anime: true });
     expect(m?.details.episodes).toHaveLength(3);
   });
+  it('knows the season of a long show by its own name', async () => {
+    const of = (name: string, season: number, last: number, year: number | null = 2003) =>
+      findMatch(
+        s,
+        wanted(name, {
+          ...{ year, seasons: [season], lasts: [[season, last]], minutes: 22 },
+          hints: { asian: false, anime: false },
+        }),
+      );
+    const show = { unsure: false, details: { id: '30', title: 'Zéphyra' } };
+    expect(await of('Zephyra Rising', 6, 40)).toMatchObject(show);
+    expect(await of('Zéphyra Storm Harbor', 9, 47)).toMatchObject(show);
+    // Not all of it is there, but the year is that of the season.
+    expect(await of('Zéphyra Storm Harbor', 9, 12, 2005)).toMatchObject(show);
+    expect(await of('Zéphyra Storm Harbor', 9, 12)).toBeNull();
+    // More episodes or seasons than it has, or from before there was one: something else.
+    expect(await of('Zéphyra Storm Harbor', 9, 48)).toBeNull();
+    expect(await of('Zéphyra Storm Harbor', 12, 47)).toBeNull();
+    expect(await of('Zéphyra Storm Harbor', 9, 47, 1990)).toBeNull();
+    expect(await of('Zéphyra Storm Harbor', 9, 47, null)).toBeNull();
+  });
   it('says so when there is nothing', async () => {
     expect(await findMatch(s, wanted('Something Else', { year: 2004 }))).toBeNull();
   });
@@ -304,6 +348,13 @@ describe('without a TMDB key', () => {
     const m = await findMatch(s, wanted('Dare mo Shiranai', film));
     expect(m).toMatchObject({ unsure: false, details: { original: '誰も知らない' } });
   });
+  it('knows a film by its name in any language that Wikidata has', async () => {
+    const m = await findMatch(s, wanted('Staden Filmen - Guds Stad', { ...film, year: 2004 }));
+    expect(m).toMatchObject({ unsure: false, details: { id: 'tt317', title: 'City of God' } });
+    expect(await findMatch(s, wanted('Staden Filmen - Guds Hus', film))).toBeNull();
+    const more = await findMatch(s, wanted('Staden Filmen Guds Stad animerad', film));
+    expect(more).toMatchObject({ unsure: false, details: { id: 'tt317' } });
+  });
   it('asks when only the year speaks for it', async () => {
     const m = await findMatch(s, wanted('Okusama wa Majo', { year: 2004 }));
     expect(m).toMatchObject({ unsure: true, details: { title: 'Bewitched in Tokyo' } });
@@ -325,6 +376,15 @@ it('uses TMDB when there is a key', async () => {
     unsure: false,
     details: { source: 'tmdb', title: 'My Wife is a Witch' },
   });
+});
+
+it('knows a film by its title in another language on TMDB', async () => {
+  const film = { series: false, kind: 'movie', hints: { asian: false, anime: false } } as const;
+  const m = await findMatch(
+    sources(fakeSources, 'k'),
+    wanted('Ljuset Inom', { ...film, year: 2019 }),
+  );
+  expect(m).toMatchObject({ unsure: false, details: { title: 'The Light Within' } });
 });
 
 it('knows a refused key from a title that isn’t there', async () => {

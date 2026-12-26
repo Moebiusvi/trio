@@ -48,6 +48,7 @@ const ASIAN =
 /** Folders whose name says nothing about what is in them. */
 const SHELF =
   /^(?:movies?|films?|tv(?:[ -]?(?:shows?|series))?|shows?|series|animes?|(?:.* )?dramas?|downloads?|completed?|watch(?:ed)?|videos?|media|new|library)$|\bcollection\b|\btrilogy\b|\bpack\b/i;
+const COLLECTION = /[\s._-]*\b(?:complete[\s._-]+)?(?:collection|trilogy|pack)\b/gi;
 /** A folder in that of a show, and no name to find anything by. */
 export const SPECIALS = /^(?:tv )?(?:specials?|sps?|ovas?|oads?|onas?|omake)$/i;
 const EXTRA_FOLDER =
@@ -92,11 +93,15 @@ interface FolderInfo {
 
 /** What the folders above a file say about it. `dir` starts with the library folder's name. */
 function readFolders(dir: string): FolderInfo {
-  const parts = dir.split('/').slice(1);
+  const [root = '', ...parts] = dir.split('/');
   let season: number | null = null;
   let special = false;
-  for (const name of parts.reverse()) {
-    if (SHELF.test(name)) break;
+  // With a season right in it, the library folder is that of one show, and has its name.
+  const only = parts.length === 1 && parseName(parts[0] ?? '', false).season !== null;
+  for (const folder of only ? [...parts, root] : parts.reverse()) {
+    // "Show Collection/Season 3": what has seasons is a show, not a shelf.
+    const name = season === null ? folder : folder.replace(COLLECTION, '');
+    if (!name.trim() || SHELF.test(name)) break;
     if (SPECIALS.test(name.trim())) {
       special = true;
       continue;
@@ -179,6 +184,33 @@ function numberedFirst(names: ParsedName[]): void {
   if (found.length < names.length * 0.6 || Math.max(...numbers) > numbers.size * 2) return;
   for (const { p, episode } of found) {
     Object.assign(p, { episode, title: '', altTitles: [], series: true });
+  }
+}
+
+/**
+ * "01 The Moss Golem.mkv" in a list of films: no title starts with "01". One that starts with
+ * "10" may, so there it is only another name to find it by.
+ */
+function listNumbers(names: ParsedName[]): void {
+  const films = names.filter((p) => p.episode === null && p.season === null);
+  if (!films.some((p) => /^0\d[\s-]+\D/.test(p.title))) return;
+  for (const p of films) {
+    const m = /^(\d{2})[\s-]+(\D.*)$/.exec(p.title);
+    if (!m?.[2]) continue;
+    if (m[1]?.startsWith('0')) {
+      p.title = m[2];
+      p.altTitles = p.altTitles.map((t) => t.replace(/^0\d[\s-]+(?=\D)/, ''));
+    } else p.altTitles.push(m[2]);
+  }
+}
+
+/** "3-23 The Long Way Home.mkv" in "Season 3": the season again, the episode and its name. */
+function seasonFirst(names: ParsedName[], season: number): void {
+  for (const p of names) {
+    const m = /^(\d{1,2})-(\d{1,3})(?=\s|$)/.exec(p.title);
+    if (!m || Number(m[1]) !== season) continue;
+    const place = { season, episode: Number(m[2]), episodeEnd: null };
+    Object.assign(p, { ...place, title: '', altTitles: [], yearIsTitle: false, series: true });
   }
 }
 
@@ -289,9 +321,16 @@ export function groupFiles(
       file,
       p: parseName(file.called ?? path.posix.basename(file.rel)),
     }));
+    if (own && folder.season !== null) {
+      seasonFirst(
+        parsed.map(({ p }) => p),
+        folder.season,
+      );
+    }
     // Without a folder that says it is a show, they can be the films of a list.
     if (own && (own.series || folder.season !== null)) numberedFirst(parsed.map(({ p }) => p));
     plainNumbers(parsed.map(({ p }) => p));
+    listNumbers(parsed.map(({ p }) => p));
 
     // One show in its own folder, though a few names in it may be spelled differently.
     const episodes = parsed.filter(({ p }) => p.episode !== null);

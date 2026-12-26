@@ -305,6 +305,52 @@ describe('what the user decides', () => {
     await updater.idle();
     await update();
     expect(await titled('Tampopo')).toMatchObject({ id: t.id, state: 'fixed', year: 1985 });
+    // Also when a newer version reads the name of its file differently.
+    ctx.db.prepare("UPDATE aliases SET key = 'film:old' WHERE title_id = ?").run(t.id);
+    await update();
+    expect(await titled('Tampopo')).toMatchObject({ id: t.id, state: 'fixed', year: 1985 });
+  });
+  it('looks up what was left at the name of its file, once that is read better', async () => {
+    const { db } = ctx;
+    const t = await titled('Anora');
+    const was = db.prepare('SELECT * FROM titles WHERE id = ?').get(t.id) as { names: string };
+    const leave = (title: string) =>
+      db
+        .prepare(
+          `UPDATE titles SET state = 'fixed', source = NULL, source_id = NULL, title = ?,
+             names = '["02 Anora - Drama"]' WHERE id = ?`,
+        )
+        .run(title, t.id);
+    leave('My own name');
+    await update();
+    expect(await titled('My own name')).toMatchObject({ id: t.id, state: 'fixed' });
+    leave('02 Anora - Drama');
+    await update();
+    expect(await titled('Anora')).toMatchObject({ id: t.id, state: 'matched' });
+    db.prepare('UPDATE titles SET names = ? WHERE id = ?').run(was.names, t.id);
+  });
+  it('reads the folders again after an update, though it did so not long ago', async () => {
+    const { db } = ctx;
+    await update();
+    const files = () => db.prepare('SELECT count(*) FROM files WHERE label = ?').pluck();
+    // As an older version read it: an episode that became a film.
+    const [show] = [await titled('Alien: Earth')];
+    const row = db
+      .prepare(
+        "INSERT INTO titles (kind, series, names, title, state) VALUES ('movie', 0, '[]', 'S01E01', 'none')",
+      )
+      .run();
+    db.prepare("UPDATE files SET title_id = ?, label = 'old' WHERE rel LIKE '%S01E01.mkv'").run(
+      row.lastInsertRowid,
+    );
+    updater.begin();
+    await updater.idle();
+    expect(files().get('old')).toBe(1);
+    db.prepare('DELETE FROM looked').run();
+    updater.begin();
+    await updater.idle();
+    expect(files().get('old')).toBe(0);
+    expect((await titled('Alien: Earth')).files).toHaveLength(show.files.length);
   });
   it('makes one title of two that are the same', async () => {
     const [a, b] = [await titled('Anora'), await titled('Tampopo')];

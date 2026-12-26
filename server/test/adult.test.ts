@@ -59,6 +59,7 @@ it('looks films from before once more, and leaves what the user chose', () => {
   ] as const) {
     video.run(i, `/${i}`, `${i}`, i === 2 ? 9 : 1, season, episode);
   }
+  old.exec('INSERT INTO looked VALUES (1)');
   old.pragma('user_version = 2');
   old.close();
   const db = openDb(storage);
@@ -67,6 +68,8 @@ it('looks films from before once more, and leaves what the user chose', () => {
     ['Chosen', 'fixed', 0, null],
     ['Show', 'matched', 0, null],
   ]);
+  // The next start reads the folders, however short ago that was.
+  expect(db.prepare('SELECT count(*) FROM looked').pluck().get()).toBe(0);
   const picture = 'SELECT i.url FROM titles t JOIN images i ON i.id = t.backdrop WHERE t.id = 3';
   expect(db.prepare(picture).pluck().get()).toBe('frame:3');
   db.close();

@@ -133,15 +133,44 @@ export class Wikidata {
     const ids = (found?.search ?? [])
       .filter((s) => [s.label, s.match?.text].some((t) => t && normTitle(t) === normTitle(name)))
       .map((s) => s.id);
-    if (!ids.length) return [];
+    if (!ids.length) return this.findInAnyLanguage(name, series);
     const data = await this.http.json<{ entities?: Record<string, Entity> }>(
       `${API}&action=wbgetentities&props=claims|labels&languages=en|ja|zh|ko&ids=${ids.join('|')}`,
     );
-    return Object.values(data?.entities ?? {}).flatMap((e) => {
+    return this.signpostsOf(Object.values(data?.entities ?? {}), series);
+  }
+
+  /** "Zéphyra Filmen - Vi Ses Igen" is "Zéphyra – Filmen: Vi ses igen!" in Swedish there. */
+  private async findInAnyLanguage(name: string, series: boolean): Promise<Signpost[]> {
+    const wanted = normTitle(name);
+    // One or two words are the name of too many things.
+    if (wanted.split(' ').length < 3) return [];
+    const words = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+    const found = await this.http.json<{ query?: { search?: { title: string }[] } }>(
+      `${API}&action=query&list=search&srlimit=5&srsearch=${encodeURIComponent(words)}`,
+    );
+    const ids = (found?.query?.search ?? []).map((s) => s.title);
+    if (!ids.length) return [];
+    const data = await this.http.json<{ entities?: Record<string, Entity> }>(
+      `${API}&action=wbgetentities&props=claims|labels|aliases&ids=${ids.join('|')}`,
+    );
+    // "Mira Molndotter animerad": the last word says which one, when only one has them all.
+    const fits = (n: string) =>
+      n === wanted || (ids.length === 1 && n.includes(' ') && wanted.startsWith(`${n} `));
+    const same = Object.values(data?.entities ?? {}).filter((e) =>
+      [...Object.values(e.labels ?? {}), ...Object.values(e.aliases ?? {}).flat()].some((n) =>
+        fits(normTitle(n.value)),
+      ),
+    );
+    return this.signpostsOf(same, series);
+  }
+
+  private signpostsOf(entities: Entity[], series: boolean): Signpost[] {
+    return entities.flatMap((e) => {
       const value = (p: string) => e.claims?.[p]?.[0]?.mainsnak?.datavalue?.value;
       const time = (value('P580') ?? value('P577')) as { time?: string } | undefined;
       const year = Number(time?.time?.slice(1, 5)) || null;
-      const names = Object.values(e.labels ?? {}).map((l) => l.value);
+      const names = ['en', 'ja', 'zh', 'ko'].flatMap((l) => e.labels?.[l]?.value ?? []);
       const to = (source: SourceName, p: string): Signpost[] => {
         const id = value(p);
         return typeof id === 'string' && /^(?:tt)?\d+$/.test(id)

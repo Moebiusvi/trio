@@ -13,6 +13,8 @@ interface Film {
   genres?: [number, string][];
   countries?: string[];
   aka?: string[];
+  /** What it is called in another language. */
+  translated?: string;
   /** Episodes per season; the first is season 1. */
   seasons?: number[];
 }
@@ -24,6 +26,10 @@ export const FILMS: Film[] = [
     year: 2014,
     genres: [[35, 'Comedy']],
     countries: ['US'],
+  },
+  {
+    ...{ id: 7, title: 'The Light Within', translated: 'Ljuset inom', year: 2018 },
+    ...{ genres: [[12, 'Adventure']], countries: ['US'] },
   },
   { id: 2, title: 'Anora', year: 2024, genres: [[18, 'Drama']], countries: ['US'] },
   { id: 3, title: 'Civil War', year: 2024, genres: [[28, 'Action']], countries: ['US'] },
@@ -124,7 +130,9 @@ export const fakeSources: FetchLike = async (input) => {
     const year = Number(url.searchParams.get(series ? 'first_air_date_year' : 'year'));
     const results = all.filter(
       (f) =>
-        [f.title, f.original ?? '', ...(f.aka ?? [])].some((n) => plainName(n).includes(q)) &&
+        [f.title, f.original ?? '', f.translated ?? '', ...(f.aka ?? [])].some((n) =>
+          plainName(n).includes(q),
+        ) &&
         (!year || f.year === year),
     );
     return json({ results: results.map((f) => item(f, series)) });
@@ -150,6 +158,7 @@ export const fakeSources: FetchLike = async (input) => {
     networks: series ? [{ name: 'Channel One' }] : undefined,
     seasons: (f.seasons ?? []).map((_, i) => ({ season_number: i + 1 })),
     alternative_titles: names,
+    translations: { translations: f.translated ? [{ data: { title: f.translated } }] : [] },
     credits: { cast: people, crew: [{ name: 'R. Director', job: 'Director' }] },
     aggregate_credits: { cast: people },
     ...Object.fromEntries(parts),
