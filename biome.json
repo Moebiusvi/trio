@@ -1,0 +1,98 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!**/*.md", "!**/*.svg"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "fs": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+              "fs/promises": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+              "node:fs": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+              "node:fs/promises": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+              "fs-extra": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+              "module": "This would be a way around the rules for the disk.",
+              "node:module": "This would be a way around the rules for the disk.",
+              "node:sqlite": "The database: only from server/src/db/db.ts.",
+              "child_process": "Programs: only from server/src/media.",
+              "node:child_process": "Programs: only from server/src/media."
+            }
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["server/src/media/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "fs": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+                  "fs/promises": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+                  "node:fs": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+                  "node:fs/promises": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+                  "fs-extra": "The disk: only from server/src/fs. Videos through library-reader.ts, our own things through data-folder.ts.",
+                  "module": "This would be a way around the rules for the disk.",
+                  "node:module": "This would be a way around the rules for the disk.",
+                  "node:sqlite": "The database: only from server/src/db/db.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["server/src/fs/**", "server/test/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["web/src/styles/app.css"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          },
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    }
+  ]
+}

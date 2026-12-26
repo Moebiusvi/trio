@@ -1,0 +1,145 @@
+/* The top of a title's page: a lit circle, two rooms side by side, or a slanted cut. */
+.film,
+.drama,
+.series-below {
+  /* Its menu opens over the episodes. */
+  position: relative;
+  z-index: 2;
+}
+.film {
+  display: grid;
+  grid-template-columns: minmax(0, 560fr) minmax(0, 784fr);
+  align-items: center;
+  gap: 24px 48px;
+  min-height: calc(100dvh - var(--bar));
+  padding: 24px var(--edge) 32px;
+}
+.film-picture {
+  position: relative;
+  width: min(100%, 100dvh - var(--bar) - 24px);
+  aspect-ratio: 1;
+  justify-self: end;
+}
+.film-picture > .cut {
+  position: absolute;
+  inset: 5.4%;
+}
+.film-picture > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.drama {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 8px var(--edge) 0;
+}
+.drama-words {
+  display: flex;
+  min-height: 330px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 28px 26px;
+}
+.drama-picture {
+  position: relative;
+  overflow: hidden;
+  min-height: 230px;
+  background: var(--panel);
+}
+.drama-picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+.drama-picture > img.whole {
+  object-fit: contain;
+  padding: 16px;
+}
+
+.series {
+  --h: clamp(220px, 30vw, 460px);
+}
+.series-picture {
+  height: var(--h);
+  overflow: hidden;
+  background: var(--yellow);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 0 100%);
+}
+.series-picture > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 26%;
+}
+.series-below {
+  display: grid;
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+  gap: 0 24px;
+  margin-top: calc(var(--h) * -0.52);
+}
+.series-words {
+  --slant: 130px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  align-self: start;
+  padding: 22px 150px 26px var(--edge);
+}
+.series-about {
+  padding: calc(var(--h) * 0.4) var(--edge) 0 0;
+}
+
+@media (max-width: 1100px) {
+  .film {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    min-height: 0;
+  }
+}
+@media (max-width: 767px) {
+  .film,
+  .drama,
+  .series-below {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .film {
+    padding-block: 8px 20px;
+  }
+  .film-picture {
+    order: -1;
+    width: min(100%, 56dvh);
+    justify-self: center;
+  }
+  .drama {
+    gap: 0;
+    padding: 0;
+  }
+  .drama-picture {
+    order: -1;
+    min-height: 0;
+    aspect-ratio: 16 / 10;
+  }
+  .drama-words {
+    min-height: 0;
+    padding: 18px 16px 22px;
+  }
+  .series {
+    --h: 58vw;
+  }
+  .series-below {
+    margin-top: calc(var(--h) * -0.3);
+  }
+  .series-words {
+    --slant: 36px;
+    padding: 18px 48px 26px 16px;
+  }
+  .series-about {
+    padding: 16px 16px 0;
+  }
+}

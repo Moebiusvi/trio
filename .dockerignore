@@ -1,0 +1,12 @@
+# Only what is needed to build and run it. Never your settings or data.
+*
+!server/
+!web/
+!*.json
+!pnpm-*.yaml
+trio.config.json*
+**/coverage/
+**/dist/
+**/node_modules/
+**/playwright-report/
+**/test-results/

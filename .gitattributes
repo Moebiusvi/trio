@@ -1,0 +1,6 @@
+# The same lines everywhere, but Windows wants its own in command files.
+* text=auto eol=lf
+*.cmd eol=crlf
+*.exe -text
+*.ico -text
+*.png -text

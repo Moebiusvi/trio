@@ -1,0 +1,9 @@
+packages: [server, web]
+
+# These have a program in them that is made or fetched at the install.
+onlyBuiltDependencies: [better-sqlite3, esbuild, sharp]
+
+overrides:
+  # jsdom stays at 26: later ones lose spaces in the names the tests look things up by. The parse5
+  # it wants has a known problem.
+  jsdom@26>parse5: ^8.1.1

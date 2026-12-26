@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+# All app state lives here: the database and pictures. Never committed.
+/data/
+*.log
+# Your own folders. Made at the first start.
+trio.config.json*
+.env
+.env.*
+test-results/
+playwright-report/

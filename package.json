@@ -1,0 +1,23 @@
+{
+  "name": "trio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "corepack pnpm build && corepack pnpm --filter @trio/server serve",
+    "build": "corepack pnpm --filter @trio/web build",
+    "dev": "corepack pnpm --filter @trio/web dev",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "corepack pnpm -r typecheck",
+    "test": "corepack pnpm -r test",
+    "e2e": "corepack pnpm --filter @trio/web e2e",
+    "verify": "corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build && corepack pnpm e2e"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
+  }
+}
