@@ -1,7 +1,7 @@
 /** Turns video files into films and series, from their names and the folders they are in. */
 import path from 'node:path';
 import type { FolderKind, Kind } from '../fs/config.js';
-import { normTitle, type ParsedName, parseName } from './parse-name.js';
+import { inBrackets, normTitle, type ParsedName, parseName } from './parse-name.js';
 
 export interface VideoFile {
   path: string;
@@ -214,14 +214,16 @@ function seasonFirst(names: ParsedName[], season: number): void {
   }
 }
 
-export const labelOf = (file: Pick<VideoFile, 'rel'>): string =>
-  path.posix
-    .basename(file.rel)
-    .replace(/\.[^.]+$/, '')
+/** What to call a file by its name, without the tags. When it is all tags, with them: never "". */
+export function labelOf(file: Pick<VideoFile, 'rel'>): string {
+  const name = path.posix.basename(file.rel).replace(/\.[^.]+$/, '');
+  const label = name
     .replace(/\[[^\]]*\]|\((?=[^)]*\d{3})[^)]*\)/g, ' ')
     .replace(/[._]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  return label || name;
+}
 
 /** How long its episodes are: that of the one in the middle. */
 function minutes(g: Group): number | undefined {
@@ -326,6 +328,14 @@ export function groupFiles(
         parsed.map(({ p }) => p),
         folder.season,
       );
+    }
+    // "[Group][Show][01][1080P]": which part is the title is a guess, the folder of a show knows.
+    if (own && (own.series || folder.season !== null)) {
+      for (const { file, p } of parsed) {
+        if (p.episode === null || !inBrackets(file.called ?? path.posix.basename(file.rel)))
+          continue;
+        Object.assign(p, { title: '', altTitles: [], yearIsTitle: false });
+      }
     }
     // Without a folder that says it is a show, they can be the films of a list.
     if (own && (own.series || folder.season !== null)) numberedFirst(parsed.map(({ p }) => p));

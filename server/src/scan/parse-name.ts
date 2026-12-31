@@ -170,6 +170,28 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => Omit<Found, 'at' | 'end'>][] = 
 
 const SPECIAL = /(?:^|[\s([])(?:SPs?|Specials?|OVA|OAD|ONA|Omake)\s?\d{0,2}(?=$|[\s)\].])/i;
 
+/** All of it is in square brackets: "[Group][Show][01][1080P]". */
+export const inBrackets = (name: string): boolean =>
+  /^\s*(?:\[[^\]]*\]\s*){2,}(?:\.[a-z][a-z0-9]{1,4})?$/i.test(name);
+
+/** "01", "TV-ep01", "第01話", "S01E01", but not "720" or "10bit". */
+const BRACKET_EPISODE =
+  /^(?:TV[\s._-]*)?(?:(S\d{1,2})[\s._-]*EP?|EP?|Episode\s*|#|第)?\s*(?!(?:480|540|576|720)$)(\d{1,3})(?:v\d)?\s*(?:[話话集回]|END)?$/i;
+
+/** "[Group][Show][TV-ep01][1080P]" → "Show EP01 1080P". Null when no part is just an episode. */
+function openBrackets(s: string): string | null {
+  if (!inBrackets(s)) return null;
+  const parts = [...s.matchAll(/\[([^\]]*)\]/g)].map((m) => (m[1] ?? '').trim());
+  const at = parts.findIndex((p) => BRACKET_EPISODE.test(p));
+  const episode = BRACKET_EPISODE.exec(parts[at] ?? '');
+  if (!episode) return null;
+  // The group is in front; the title is the last thing before the episode that isn't a tag.
+  const title = parts.slice(0, at).findLast((p) => p && TAG.exec(p)?.index !== 0);
+  return [title, `${episode[1] ?? ''}EP${episode[2]}`, ...parts.slice(at + 1)]
+    .filter((p) => p)
+    .join(' ');
+}
+
 export function parseName(input: string, isFile = true): ParsedName {
   let s = norm0(input);
   if (isFile) s = s.replace(/\.[a-z][a-z0-9]{1,4}$/i, '');
@@ -179,7 +201,7 @@ export function parseName(input: string, isFile = true): ParsedName {
   // "Densha_Otoko_01[5740B853]": a checksum.
   s = s.replace(/\[[0-9A-F]{8}\]/gi, ' ').trim();
   // Groups and sites in front: "[ASW] Title", "【推しの子】" is part of a title.
-  s = s.replace(/^(?:\s*\[[^\]]*\])+\s*(?=\S)/, '');
+  s = (isFile && openBrackets(s)) || s.replace(/^(?:\s*\[[^\]]*\])+\s*(?=\S)/, '');
   // Dots and underscores are spaces, but not in "5.1", "Mr. Bride" or "...".
   s = s.replace(/_/g, ' ');
   if (!/\s/.test(s.trim()) || (s.match(/\./g)?.length ?? 0) > 3) {
@@ -280,8 +302,8 @@ export function parseName(input: string, isFile = true): ParsedName {
 
   const season = withSeason?.season ?? ep?.season ?? null;
   const firstMark = Math.min(...found.map((f) => f.at), s.length);
-  const isSpecial =
-    !!special && (ep === undefined || season === 0 || /\b(?:SP|OVA|OAD)\s?\d/i.test(s));
+  // "Show_ep00_SP" is one as well: a story from before the first episode.
+  const isSpecial = !!special && (!ep?.ep || season === 0 || /\b(?:SP|OVA|OAD)\s?\d/i.test(s));
   return {
     title,
     altTitles: alts.filter((a) => a && a !== title),

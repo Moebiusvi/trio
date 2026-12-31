@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { groupFiles, isDrama, isExtra, spokenByName, type VideoFile } from '../src/scan/group.js';
+import {
+  groupFiles,
+  isDrama,
+  isExtra,
+  labelOf,
+  spokenByName,
+  type VideoFile,
+} from '../src/scan/group.js';
 import { looksLikeAdultId, looksLikeGame, parseName } from '../src/scan/parse-name.js';
 import { placeEpisode } from '../src/scan/scanner.js';
 
@@ -166,6 +173,50 @@ describe('grouping', () => {
     expect(of(45)).toHaveLength(2);
     expect(of(24, (key) => (key.endsWith('2011') ? 1 : 2))).toHaveLength(2);
     expect(of(24, () => 1)).toHaveLength(1);
+  });
+  it.each([
+    [
+      '[A&B][RAW][ガラス 2007(Glass Season1)][TV-ep07][BDRIP][1080P][X264_FLAC].mkv',
+      'ガラス',
+      1,
+      7,
+    ],
+    ['[Group][Glass Harbor][03v2][720P][10bit].mkv', 'Glass Harbor', null, 3],
+    ['[Group][Glass Harbor][S02E04][1080P].mkv', 'Glass Harbor', 2, 4],
+    ['[Group][Glass Harbor][第05話][1080P].mkv', 'Glass Harbor', null, 5],
+  ])('reads what is all in brackets: %s', (name, title, season, episode) => {
+    expect(parseName(name)).toMatchObject({ title, season, episode, special: false });
+  });
+  it('takes no resolution, year or depth in brackets for an episode', () => {
+    expect(parseName('[Group][Glass Harbor][2007][720][10bit].mkv').episode).toBeNull();
+  });
+  it('makes files in brackets copies of the episodes, not specials without a name', () => {
+    const groups = group(
+      ...['01', '02'].flatMap((n) => [
+        `TV/Glass.S01.1080p.BluRay-[A&B]/[A&B][RAW][ガラス 2007(Glass Season1)][TV-ep${n}][1080P].mkv`,
+        `TV/Glass (2007-2013)/Glass/Glass_ep${n}.mkv`,
+      ]),
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.names).toEqual(['Glass']);
+    expect(groups[0]?.files.map((f) => [f.season ?? 1, f.episode, f.label])).toEqual([
+      [1, 1, null],
+      [1, 2, null],
+      [1, 1, null],
+      [1, 2, null],
+    ]);
+  });
+  it('puts episode 0 with the specials when its name says so', () => {
+    const files = group('TV/Glass/Glass_ep00_SP.mkv', 'TV/Glass/Glass_ep01.mkv')[0]?.files;
+    expect(files?.map((f) => [f.season, f.episode, f.label])).toEqual([
+      [0, 0, 'Glass ep00 SP'],
+      [null, 1, null],
+    ]);
+    expect(parseName('Glass - 00.mkv').special).toBe(false);
+  });
+  it('never leaves a file without a name', () => {
+    expect(labelOf({ rel: 'TV/Glass/[Group][1080P].mkv' })).toBe('[Group][1080P]');
+    expect(labelOf({ rel: 'TV/Glass/[Group] Glass_Extra [1080P].mkv' })).toBe('Glass Extra');
   });
   it('reads a number behind the year', () => {
     const p = parseName('Koukou_Kyoushi_1993_01.mkv');

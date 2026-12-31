@@ -36,7 +36,7 @@ function show(e: EpisodeInfo, spoilers: Spoilers): Shown | null {
         : String(e.episode);
   const plain = e.episode === null ? null : `Episode ${number}`;
   const name =
-    spoilers === 'names' && !watched ? (plain ?? 'Special') : (e.name ?? plain ?? file.name);
+    spoilers === 'names' && !watched ? (plain ?? 'Special') : e.name || plain || file.name;
   const position = watched ? 0 : file.position;
   return {
     file,

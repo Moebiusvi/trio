@@ -79,13 +79,13 @@ export function openDb(storage: DataFolder): DB {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   const version = db.pragma('user_version', { simple: true }) as number;
-  if (version > 13) {
+  if (version > 14) {
     throw new Error('This data was made by a newer Trio. Update the app first.');
   }
   if (version === 0) {
     db.transaction(() => {
       db.exec(SCHEMA);
-      db.pragma('user_version = 13');
+      db.pragma('user_version = 14');
     })();
   }
   if (version === 1 || version === 2) {
@@ -204,6 +204,13 @@ export function openDb(storage: DataFolder): DB {
     db.transaction(() => {
       db.exec('DELETE FROM looked');
       db.pragma('user_version = 13');
+    })();
+  }
+  if (version > 0 && version < 14) {
+    // Names that are all in brackets are understood: read the folders again now.
+    db.transaction(() => {
+      db.exec('DELETE FROM looked');
+      db.pragma('user_version = 14');
     })();
   }
   return db;

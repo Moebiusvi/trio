@@ -163,6 +163,14 @@ describe('a title', () => {
     expect(screen.queryByRole('button', { name: 'Show pictures' })).toBeNull();
     act(() => usePrefs.getState().set({ spoilers: 'pictures' }));
   });
+  it('calls an episode without a name by its file', async () => {
+    const special = { ...episode(1), episode: null, name: '' };
+    state.details[3] = { seasons: [{ season: 0, episodes: [special], missing: [] }] };
+    open('/title/3');
+    const name = special.files[0]?.name ?? '';
+    expect(name).not.toBe('');
+    expect(await screen.findByTestId('episode')).toHaveTextContent(name);
+  });
   it('says why something doesn’t play', async () => {
     state.play = { status: 410, body: { error: 'E:\\ can’t be reached. Is it turned on?' } };
     state.details[2] = { next: { file: 2, label: '', position: 0, duration: 1 } };
