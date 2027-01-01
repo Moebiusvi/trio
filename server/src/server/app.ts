@@ -177,11 +177,15 @@ export function createApp({ ctx, updater, remote, web, desktop }: AppDeps): Hono
     const input =
       familyOf(config.path) === 'mpc' ? abs : String(await ctx.packed.input(abs, inside));
     const start = Math.max(0, Number(b.start) || 0);
+    /** Changes when the player goes on to the next episode; null for what isn't in the library. */
+    let current: { id: number; title: number } | null = f;
     let saved = 0;
     let last: { position: number; duration: number | null } | null = null;
     const save = () => {
       // Opened by mistake and closed again: that isn't watching.
-      if (last && last.position > 20) library.setProgress(f.id, last.position, last.duration);
+      if (current && last && last.position > 20) {
+        library.setProgress(current.id, last.position, last.duration);
+      }
     };
     const release = ctx.awake.hold();
     const { tracked } = await playAndFollow({
@@ -189,17 +193,25 @@ export function createApp({ ctx, updater, remote, web, desktop }: AppDeps): Hono
       file: input,
       start,
       onTick: (t) => {
+        if (!current) return;
         last = t;
-        playing = { file: f.id, title: f.title, ...t };
+        playing = { file: current.id, title: current.title, ...t };
         if (Date.now() - saved > 15_000) {
           saved = Date.now();
           save();
         }
       },
+      onFile: (next) => {
+        save();
+        if (playing?.file === current?.id) playing = null;
+        current = library.fileAt(next);
+        last = null;
+        saved = 0;
+      },
       onEnd: () => {
         release();
         save();
-        if (playing?.file === f.id) playing = null;
+        if (playing?.file === current?.id) playing = null;
       },
     });
     if (!tracked) release();

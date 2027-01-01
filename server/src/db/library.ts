@@ -520,6 +520,14 @@ export class Library {
     return f ?? null;
   }
 
+  /** By its path, as a player says it. */
+  fileAt(path: string): { id: number; title: number } | null {
+    const f = this.db
+      .prepare('SELECT id, title_id title FROM files WHERE path = ? COLLATE NOCASE')
+      .get(path) as { id: number; title: number } | undefined;
+    return f ?? null;
+  }
+
   // ── What the user did ────────────────────────────────────────────────────────────────────
 
   /** Where they are in a video. Near the end it counts as watched. */

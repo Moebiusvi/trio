@@ -22,6 +22,7 @@ public class MpcHost : NativeWindow {
       string text = d.text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(d.text, Math.Max(0, d.size / 2)).TrimEnd('\0');
       uint id = unchecked((uint)d.id.ToInt64());
       if (id == 0x50000000) player = new IntPtr(long.Parse(text));
+      else if (id == 0x50000001) Say("state", text);
       else if (id == 0x50000003) Say("playing", text);
       else if (id == 0x50000007 || id == 0x50000008) Say("at", text);
       else if (id == 0x50000009) Say("finished", "");

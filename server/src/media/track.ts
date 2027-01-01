@@ -10,6 +10,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createConnection, createServer } from 'node:net';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import type { PlayerChoice } from '../fs/config.js';
@@ -34,6 +35,8 @@ export interface PlayRequest {
   /** In seconds. */
   start: number;
   onTick: (t: Tick) => void;
+  /** The player went on to another file by itself, or the user did in there. Ticks are of that now. */
+  onFile: (file: string) => void;
   onEnd: () => void;
 }
 
@@ -41,6 +44,42 @@ export interface PlayRequest {
 const HOST = fileURLToPath(new URL('./mpc-host.ps1', import.meta.url));
 
 const quote = (s: string) => `"${s.replaceAll('"', '')}"`;
+
+/** Understands what the host window prints once MPC has started. */
+export function mpcReports(r: Pick<PlayRequest, 'file' | 'onTick' | 'onFile'>) {
+  let duration: number | null = null;
+  let file = r.file;
+  /** What MPC calls the file it was started with: that can be spelled differently. */
+  let first: string | null = null;
+  /** Between two files it isn't clear which one a position is of. */
+  let between = false;
+  return (line: string): void => {
+    const [kind, text = ''] = line.split('\t');
+    if (kind === 'state') {
+      // 0: closed, 1: loading, 2: loaded, 3: closing. Which file it is comes after "loaded".
+      if (text !== '2') between = true;
+    } else if (kind === 'playing') {
+      // title|author|description|file|seconds, with "|" in a text written as "\|".
+      const parts = text.split(/(?<!\\)\|/);
+      const name = parts.at(-2) ?? '';
+      first ??= name;
+      const now = !name || name === first ? r.file : path.resolve(path.dirname(r.file), name);
+      if (now !== file) {
+        file = now;
+        duration = null;
+        r.onFile(file);
+      }
+      duration = Number(parts.at(-1)) || duration;
+      between = false;
+    } else if (between) {
+      return;
+    } else if (kind === 'at' && Number.isFinite(Number(text))) {
+      r.onTick({ position: Number(text), duration });
+    } else if (kind === 'finished' && duration) {
+      r.onTick({ position: duration, duration });
+    }
+  };
+}
 
 function withMpc(r: PlayRequest): Promise<Following> {
   // MPC can remember where a file was left, and goes there when it is told nothing, or 0.
@@ -55,25 +94,17 @@ function withMpc(r: PlayRequest): Promise<Following> {
         env: { ...environment(), TRIO_PLAYER: r.player.path ?? '', TRIO_ARGS: args.join(' ') },
       },
     );
-    let duration: number | null = null;
+    const report = mpcReports(r);
     let started = false;
     let errors = '';
     host.stderr.on('data', (d: Buffer) => {
       errors += d.toString();
     });
     createInterface({ input: host.stdout }).on('line', (line) => {
-      const [kind, text = ''] = line.split('\t');
-      if (kind === 'started') {
+      if (line.startsWith('started')) {
         started = true;
         resolve({ tracked: true, startApplied: r.start > 0 });
-      } else if (kind === 'playing') {
-        // title|author|description|file|seconds, with "|" in a text written as "\|".
-        duration = Number(text.split(/(?<!\\)\|/).pop()) || duration;
-      } else if (kind === 'at' && Number.isFinite(Number(text))) {
-        r.onTick({ position: Number(text), duration });
-      } else if (kind === 'finished' && duration) {
-        r.onTick({ position: duration, duration });
-      }
+      } else report(line);
     });
     host.once('error', reject);
     host.once('close', () => {
